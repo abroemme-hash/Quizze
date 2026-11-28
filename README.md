@@ -11,6 +11,7 @@
 ## Außerdem
 
 - [Adventskalender der guten Taten](https://abroemme-hash.github.io/adventskalender/) (eigenes Repository: [adventskalender](https://github.com/abroemme-hash/adventskalender))
+- [Klassenboard 4b](https://abroemme-hash.github.io/klassenboard/) (eigenes Repository: [klassenboard](https://github.com/abroemme-hash/klassenboard))
 
 ## Neues Quiz ablegen
 
