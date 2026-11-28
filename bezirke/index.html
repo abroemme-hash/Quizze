@@ -74,9 +74,10 @@ svg.map text{font-size:30px;font-weight:bold;text-anchor:middle;paint-order:stro
 .tile{width:56px;height:70px;min-height:0;padding:0;font-size:38px;font-weight:bold;border-radius:12px}
 .tile.lock{background:#dcfce7;border-color:var(--ok);opacity:1}
 .tile.wrong,.tile.wrong:disabled{background:#fee2e2;border-color:var(--bad);opacity:1}
-.pool{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;min-height:170px;align-content:flex-start}
-.pool .tile{width:74px;height:78px;background:#fff4d1;border-color:#b7791f}
-.done-part{font-size:44px;font-weight:bold;color:var(--ok);min-height:56px;text-align:center}
+.pool{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;min-height:166px;align-content:flex-start}
+.pool .tile{width:64px;height:78px;background:#fff4d1;border-color:#b7791f}
+.done-part{font-size:44px;font-weight:bold;color:var(--ok);text-align:center}
+.done-part:empty{display:none}
 .typed{height:96px;border:4px solid var(--ink);border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:bold;white-space:pre}
 .typed .g{color:var(--ok)}.typed .r{color:var(--bad);text-decoration:underline}
 .typed .cur{display:inline-block;width:4px;height:56px;background:var(--blue);margin-left:4px}
@@ -304,17 +305,19 @@ function start(){
 }
 
 const TITLES = {name:"1 · Bezirke nennen", tiles:"2 · Schreiben, Stufe 1", type:"2 · Schreiben, Stufe 2", map:"3 · Lage in Berlin"};
-/* Team mode: each pair holds two tasks of similar difficulty, one per team. */
-const NAME_PAIRS = [   /* for naming and spelling: similar length, single or double name */
+/* Difficulty levels, easy to hard (an estimate, not measured). Each level is a pair of
+   similar tasks: in team mode one for each team. */
+const NAME_PAIRS = [   /* naming and spelling: three single names, then three double names, by length */
   ["Mitte","Pankow"], ["Spandau","Neukölln"], ["Lichtenberg","Reinickendorf"],
   ["Treptow-Köpenick","Marzahn-Hellersdorf"], ["Steglitz-Zehlendorf","Tempelhof-Schöneberg"],
   ["Friedrichshain-Kreuzberg","Charlottenburg-Wilmersdorf"]];
-const PLACE_PAIRS = [  /* for the map: similar position and size */
-  ["Mitte","Friedrichshain-Kreuzberg"], ["Neukölln","Tempelhof-Schöneberg"], ["Spandau","Marzahn-Hellersdorf"],
-  ["Reinickendorf","Pankow"], ["Steglitz-Zehlendorf","Treptow-Köpenick"], ["Charlottenburg-Wilmersdorf","Lichtenberg"]];
+const PLACE_PAIRS = [  /* map: large outer districts first, small central ones last */
+  ["Steglitz-Zehlendorf","Treptow-Köpenick"], ["Spandau","Marzahn-Hellersdorf"], ["Reinickendorf","Pankow"],
+  ["Charlottenburg-Wilmersdorf","Lichtenberg"], ["Neukölln","Tempelhof-Schöneberg"], ["Mitte","Friedrichshain-Kreuzberg"]];
+const levels = kind => kind === "map" ? PLACE_PAIRS : NAME_PAIRS;
 function teamPlan(kind){
-  const pairs = shuffle(kind === "map" ? PLACE_PAIRS : NAME_PAIRS);
-  /* bit r of a mask swaps the two names of round r between the teams */
+  const pairs = levels(kind);
+  /* bit r of a mask swaps the two names of level r between the teams */
   let masks = [...Array(64).keys()];
   if (kind !== "map"){  /* keep only splits with the smallest difference in letters */
     const diff = m => Math.abs(pairs.reduce((sum,[a,b],r) => sum + ((m >> r) & 1 ? -1 : 1) * (a.length - b.length), 0));
@@ -322,23 +325,23 @@ function teamPlan(kind){
     masks = masks.filter(m => diff(m) === best);
   }
   const mask = shuffle(masks)[0], start = Math.random() < .5 ? 0 : 1;
-  const roundTypes = shuffle(["find","find","find","which","which","which"]);
+  const levelTypes = shuffle(["find","find","find","which","which","which"]);
   const plan = {order:[], turns:[], types:[]};
   pairs.forEach(([a,b], r) => {
     const own = (mask >> r) & 1 ? [b,a] : [a,b];
-    const first = r % 2 ? 1 - start : start;   /* each team begins three rounds */
-    for (const t of [first, 1 - first]){
-      plan.order.push(own[t]); plan.turns.push(t); plan.types.push(roundTypes[r]);
+    for (const t of [start, 1 - start]){   /* teams strictly alternate */
+      plan.order.push(own[t]); plan.turns.push(t); plan.types.push(levelTypes[r]);
     }
   });
   return plan;
 }
 function begin(kind){
-  G = {kind, team:teamMode, turn:0, points:[0,0], pos:[0,0], i:0, order:shuffle(NAMES), grid:shuffle(NAMES), results:{}};
+  G = {kind, team:teamMode, turn:0, points:[0,0], pos:[0,0], i:0, grid:shuffle(NAMES), results:{}};
   if (G.team){
     Object.assign(G, teamPlan(kind));
     G.turn = G.turns[0];
   } else {
+    G.order = levels(kind).flatMap(pair => shuffle(pair));
     const first = Math.random() < .5 ? 0 : 1;
     G.types = G.order.map((_,i) => (i + first) % 2 ? "find" : "which");
   }
@@ -458,7 +461,7 @@ function pattern(name, large){
 function naming(){
   const m = frame(TITLES.name);
   m.append(el("div", {class:"abs task", style:"left:0;width:100%;top:30px;text-align:center"},
-    counter() + (G.team ? " · Tippe auf die gelbe Karte." : " · Wähle eine Karte. Welcher Bezirk ist es?")));
+    counter() + " · Tippe auf die gelbe Karte."));
   const grid = el("div", {class:"cards"});
   for (const n of G.grid){
     if (n in G.results){
@@ -466,9 +469,8 @@ function naming(){
       grid.lastChild.style.whiteSpace = "pre-line";
     } else {
       const c = btn("", () => nameDialog(n)); c.append(pattern(n)); c.dataset.name = n; grid.append(c);
-      if (G.team){   /* no free choice, so that no team can pick the easier cards */
-        if (n === G.order[G.i]) c.classList.add("now"); else c.disabled = true;
-      }
+      /* fixed order from easy to hard, no free choice */
+      if (n === G.order[G.i]) c.classList.add("now"); else c.disabled = true;
     }
   }
   m.append(grid);
@@ -501,8 +503,9 @@ function nameDialog(n){
 /* ---------- 2a letter tiles ---------- */
 function tiles(){
   const m = frame(TITLES.tiles), n = G.order[G.i];
-  const parts = n.split(/(?=-)/);            // "Treptow", "-Köpenick"
-  let part = 0, helped = false, slots, pool;
+  const letters = [...n];
+  const rows = letters.length > 15 ? 2 : 1;   /* long names: two rows of equal length */
+  let helped = false, slots, pool;
   const mp = makeMap(); mp.mark(n, "hi");
   m.append(el("div", {class:"abs panel", style:"left:20px;top:20px;width:560px;height:520px;padding:14px"}, mp.svg));
   const peekBox = el("div", {class:"abs center big", style:"left:20px;top:660px;width:560px;height:100px;font-size:34px"});
@@ -511,15 +514,14 @@ function tiles(){
     later(() => { peekBox.textContent = ""; peek.disabled = false; }, 4000);
   });
   if (!G.team) m.append(el("div", {class:"abs row", style:"left:20px;top:565px;width:560px"}, peek), peekBox);
-  const doneEl = el("div", {class:"done-part"}), slotEl = el("div", {class:"slots"}), poolEl = el("div", {class:"pool"});
+  const doneEl = el("div", {class:"done-part"}), slotEl = el("div", {class:"slots", style:`align-self:center;width:${Math.ceil(letters.length / rows) * 64 - 8}px`}), poolEl = el("div", {class:"pool"});
   const msg = el("div", {class:"msg"}), actions = el("div", {class:"row"});
   m.append(el("div", {class:"abs", style:"left:610px;top:20px;width:970px;height:760px;display:flex;flex-direction:column;gap:22px"},
-    el("div", {class:"task", style:"text-align:center"}, counter() + " · Schreibe den Namen des gelben Bezirks."),
+    el("div", {class:"task", style:"text-align:center"}, counter() + " · Schreibe den ganzen Namen des gelben Bezirks."),
     doneEl, slotEl, poolEl, msg, actions));
   const check = btn("Prüfen", () => {
-    const target = [...parts[part]];
     let wrong = 0;
-    slots.forEach((t,i) => { if (t.ch === target[i]) t.lock = true; else { t.bad = true; wrong++; } });
+    slots.forEach((t,i) => { if (t.ch === letters[i]) t.lock = true; else { t.bad = true; wrong++; } });
     if (wrong && G.team){
       doneEl.textContent = n;
       solved(0, "Leider falsch. So schreibt man es richtig.");
@@ -532,28 +534,23 @@ function tiles(){
         draw();
       }, 1400);
     } else {
-      part++;
-      doneEl.textContent = parts.slice(0, part).join("");
-      if (part < parts.length){
-        msg.className = "msg ok"; msg.textContent = "Richtig! Jetzt der zweite Teil." + (G.team ? "" : " Denke an den Bindestrich.");
-        setup();
-      } else solved(helped ? 1 : 2, "Richtig geschrieben!");
+      doneEl.textContent = n;
+      solved(helped ? 1 : 2, "Richtig geschrieben!");
     }
   }, "main");
   const solve = btn(G.team ? "Aufgeben" : "Lösung zeigen", () => { clearTimers(); peekBox.textContent = ""; doneEl.textContent = n; solved(0, "Merke dir die Schreibweise."); });
   actions.append(check, solve);
   function solved(pts, text){
     clearTimers(); peekBox.textContent = ""; peek.disabled = true;
-    slotEl.textContent = ""; poolEl.textContent = ""; doneEl.style.fontSize = "54px";
+    slotEl.remove(); poolEl.remove(); doneEl.style.fontSize = "54px";
     msg.className = "msg " + (pts ? "ok" : G.team ? "bad" : ""); msg.textContent = text;
     mp.label(n); score(n, pts); actions.textContent = ""; actions.append(nextBtn());
   }
   function setup(){
-    const chars = [...parts[part]];
-    let mixed = shuffle(chars);
-    for (let k=0; k<20 && mixed.join("") === parts[part]; k++) mixed = shuffle(chars);
+    let mixed = shuffle(letters);
+    for (let k=0; k<20 && mixed.join("") === n; k++) mixed = shuffle(letters);
     pool = mixed.map(ch => ({ch, used:false, lock:false, bad:false}));
-    slots = chars.map(() => null);
+    slots = letters.map(() => null);
     draw();
   }
   function draw(){
