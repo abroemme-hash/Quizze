@@ -56,6 +56,7 @@ svg.map text{font-size:30px;font-weight:bold;text-anchor:middle;paint-order:stro
 /* naming */
 .cards{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:20px;position:absolute;left:30px;right:30px;top:90px;bottom:30px}
 .cards button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:8px}
+.cards button.now{border-color:var(--ink);border-width:6px;background:var(--mark)}
 .cards button.done{opacity:1;background:#e7f7ec;border-color:var(--ok);font-size:28px;font-weight:bold}
 .cards button.miss{opacity:1;background:#eceff5;font-size:28px}
 .pat{display:flex;flex-direction:column;gap:8px;align-items:center}
@@ -296,10 +297,44 @@ function start(){
 }
 
 const TITLES = {name:"1 · Bezirke nennen", tiles:"2 · Schreiben, Stufe 1", type:"2 · Schreiben, Stufe 2", map:"3 · Lage in Berlin"};
+/* Team mode: each pair holds two tasks of similar difficulty, one per team. */
+const NAME_PAIRS = [   /* for naming and spelling: similar length, single or double name */
+  ["Mitte","Pankow"], ["Spandau","Neukölln"], ["Lichtenberg","Reinickendorf"],
+  ["Treptow-Köpenick","Marzahn-Hellersdorf"], ["Steglitz-Zehlendorf","Tempelhof-Schöneberg"],
+  ["Friedrichshain-Kreuzberg","Charlottenburg-Wilmersdorf"]];
+const PLACE_PAIRS = [  /* for the map: similar position and size */
+  ["Mitte","Friedrichshain-Kreuzberg"], ["Neukölln","Tempelhof-Schöneberg"], ["Spandau","Marzahn-Hellersdorf"],
+  ["Reinickendorf","Pankow"], ["Steglitz-Zehlendorf","Treptow-Köpenick"], ["Charlottenburg-Wilmersdorf","Lichtenberg"]];
+function teamPlan(kind){
+  const pairs = shuffle(kind === "map" ? PLACE_PAIRS : NAME_PAIRS);
+  /* bit r of a mask swaps the two names of round r between the teams */
+  let masks = [...Array(64).keys()];
+  if (kind !== "map"){  /* keep only splits with the smallest difference in letters */
+    const diff = m => Math.abs(pairs.reduce((sum,[a,b],r) => sum + ((m >> r) & 1 ? -1 : 1) * (a.length - b.length), 0));
+    const best = Math.min(...masks.map(diff));
+    masks = masks.filter(m => diff(m) === best);
+  }
+  const mask = shuffle(masks)[0], start = Math.random() < .5 ? 0 : 1;
+  const roundTypes = shuffle(["find","find","find","which","which","which"]);
+  const plan = {order:[], turns:[], types:[]};
+  pairs.forEach(([a,b], r) => {
+    const own = (mask >> r) & 1 ? [b,a] : [a,b];
+    const first = r % 2 ? 1 - start : start;   /* each team begins three rounds */
+    for (const t of [first, 1 - first]){
+      plan.order.push(own[t]); plan.turns.push(t); plan.types.push(roundTypes[r]);
+    }
+  });
+  return plan;
+}
 function begin(kind){
-  G = {kind, team:teamMode, turn:0, points:[0,0], i:0, order:shuffle(NAMES), results:{}};
-  const first = Math.random() < .5 ? 0 : 1;
-  G.types = G.order.map((_,i) => (i + first) % 2 ? "find" : "which");
+  G = {kind, team:teamMode, turn:0, points:[0,0], i:0, order:shuffle(NAMES), grid:shuffle(NAMES), results:{}};
+  if (G.team){
+    Object.assign(G, teamPlan(kind));
+    G.turn = G.turns[0];
+  } else {
+    const first = Math.random() < .5 ? 0 : 1;
+    G.types = G.order.map((_,i) => (i + first) % 2 ? "find" : "which");
+  }
   next();
 }
 function next(){
@@ -314,7 +349,7 @@ function score(name, pts){
   if (G.team) s.forEach((e,i) => e.textContent = `${TEAMS[i]}: ${G.points[i]}`);
   else s[0].textContent = `Punkte: ${G.points[0]}`;
 }
-function advance(){ G.i++; if (G.team) G.turn = 1 - G.turn; next(); }
+function advance(){ G.i++; if (G.team && G.i < 12) G.turn = G.turns[G.i]; next(); }
 const counter = () => `Aufgabe ${G.i+1} von 12` + (G.team ? ` · ${TEAMS[G.turn]} ist dran` : "");
 const nextBtn = () => btn(G.i === 11 ? "Zum Ergebnis" : "Weiter", advance, "main");
 
@@ -344,14 +379,17 @@ function pattern(name, large){
 function naming(){
   const m = frame(TITLES.name);
   m.append(el("div", {class:"abs task", style:"left:0;width:100%;top:30px;text-align:center"},
-    counter() + " · Wähle eine Karte. Welcher Bezirk ist es?"));
+    counter() + (G.team ? " · Tippe auf die gelbe Karte." : " · Wähle eine Karte. Welcher Bezirk ist es?")));
   const grid = el("div", {class:"cards"});
-  for (const n of G.order){
+  for (const n of G.grid){
     if (n in G.results){
       grid.append(el("button", {class:G.results[n] ? "done" : "miss", disabled:true}, n.includes("-") ? n.replace("-","-\n") : n));
       grid.lastChild.style.whiteSpace = "pre-line";
     } else {
       const c = btn("", () => nameDialog(n)); c.append(pattern(n)); c.dataset.name = n; grid.append(c);
+      if (G.team){   /* no free choice, so that no team can pick the easier cards */
+        if (n === G.order[G.i]) c.classList.add("now"); else c.disabled = true;
+      }
     }
   }
   m.append(grid);
