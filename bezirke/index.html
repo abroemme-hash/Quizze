@@ -289,7 +289,7 @@ function start(){
     el("div", {class:"mode"}, modeBtn("Ganze Klasse", false), modeBtn("2 Teams", true)),
     el("div", {class:"stations"},
       station(1, "Bezirke nennen", "Sage den Namen, bevor du die Karte aufdeckst.", btn("Start", () => begin("name"), "main")),
-      station(2, "Richtig schreiben", "Stufe 1: Buchstaben ordnen. Stufe 2: selbst tippen.",
+      station(2, "Richtig schreiben", [el("b", {}, "Stufe 1:"), " Buchstaben ordnen.", el("br"), el("b", {}, "Stufe 2:"), " selbst tippen."],
         el("div", {class:"two"}, btn("Stufe 1", () => begin("tiles"), "main"), btn("Stufe 2", () => begin("type"), "main"))),
       station(3, "Lage in Berlin", "Finde die Bezirke auf der Karte.", btn("Start", () => begin("map"), "main"))
     )),
